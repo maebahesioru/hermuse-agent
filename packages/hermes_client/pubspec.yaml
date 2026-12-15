@@ -9,9 +9,9 @@ environment:
 
 dependencies:
   hermes_contract: ^0.1.0
-  http: ^1.6.0
+  http: ^1.7.0
   web_socket: ^1.0.1
 
 dev_dependencies:
   lints: ^6.1.0
-  test: ^1.26.0
+  test: ^1.32.0
