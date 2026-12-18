@@ -32,7 +32,7 @@ Muse 風の Hermes Agent クライアント。**Linux と Android のネイテ�
 
 | プラットフォーム | 状態 |
 | --- | --- |
-| Linux（Flutter ネイティブ） | ビルド・エミュレータ以外の実機確認済み（x86_64 リリースBundle） |
+| Linux（Flutter ネイティブ） | ビルド成功（x86_64 release bundle）。動作確認は主に Android エミュレータ側 |
 | Android（Flutter ネイティブ） | APK ビルド・エミュレータで動作確認済み |
 | macOS / Windows / iOS / Web | 本家のコードがそのまま残っている |
 
