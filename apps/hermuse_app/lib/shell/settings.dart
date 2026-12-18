@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hermes_client/hermes_client.dart' hide ConnectionState;
 import 'package:hermuse_state/hermuse_state.dart';
 import 'package:yellow_stick_ui/yellow_stick_ui.dart';
 import 'package:yellow_stick_ui_core/yellow_stick_ui_core.dart';
 
+import '../platform/open_url.dart';
 import 'agent_avatar.dart' show avatarErrorText;
 
 /// A part of Settings another surface can open directly.
@@ -268,7 +270,10 @@ final class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                         ],
                         const SizedBox(height: YsSpace.lg),
-                        const _ConnectorsSection(),
+                        _ConnectorsSection(
+                          instanceId: widget.instanceId,
+                          profile: widget.profile,
+                        ),
                         if (widget.instanceId.isNotEmpty) ...[
                           const SizedBox(height: YsSpace.lg),
                           _ImageGenerationSection(
@@ -602,29 +607,260 @@ final class _RadioRow extends StatelessWidget {
   }
 }
 
-/// Settings → Connectors: none exist yet, and it says so.
-final class _ConnectorsSection extends StatelessWidget {
-  const _ConnectorsSection();
+/// Settings → Connectors: Hermes' hosted connectors on the Nous Portal
+/// account (`connectors.list` / `connectors.catalog` / `connectors.connect`).
+/// Connect opens the browser authorization page and polls the operation.
+final class _ConnectorsSection extends ConsumerStatefulWidget {
+  const _ConnectorsSection({
+    required this.instanceId,
+    required this.profile,
+  });
+
+  final String instanceId;
+  final String profile;
+
+  @override
+  ConsumerState<_ConnectorsSection> createState() => _ConnectorsSectionState();
+}
+
+final class _ConnectorsData {
+  const _ConnectorsData({
+    required this.available,
+    required this.connectors,
+    required this.catalog,
+  });
+
+  final bool available;
+  final List<ConnectorRow> connectors;
+  final Map<String, ConnectorCatalogRow> catalog;
+}
+
+final class _ConnectorsSectionState extends ConsumerState<_ConnectorsSection> {
+  Future<_ConnectorsData>? _future;
+  String? _busySlug;
+  String? _message;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ConnectorsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.instanceId != widget.instanceId ||
+        oldWidget.profile != widget.profile) {
+      _future = _load();
+    }
+  }
+
+  Future<HermesTransport> _transport() async {
+    final connection = await ref.read(
+      connectionProvider(widget.instanceId, profile: widget.profile).future,
+    );
+    return connection.transport;
+  }
+
+  Future<_ConnectorsData> _load() async {
+    final transport = await _transport();
+    final list = await transport.call(
+      HermesMethods.connectorsList,
+      ConnectorsListParams(
+        profile: widget.profile,
+        owner: const AccountOwner(),
+      ),
+    );
+    final catalog = <String, ConnectorCatalogRow>{};
+    if (list.available) {
+      try {
+        final result = await transport.call(
+          HermesMethods.connectorsCatalog,
+          ProfileParams(profile: widget.profile),
+        );
+        for (final row in result.connectors) {
+          catalog[row.slug] = row;
+        }
+      } on Object {
+        // Names fall back to the connector slugs.
+      }
+    }
+    return _ConnectorsData(
+      available: list.available,
+      connectors: list.connectors,
+      catalog: catalog,
+    );
+  }
+
+  Future<void> _connect(ConnectorRow row) async {
+    setState(() {
+      _busySlug = row.connector;
+      _error = null;
+      _message = null;
+    });
+    try {
+      final transport = await _transport();
+      final started = await transport.call(
+        HermesMethods.connectorsConnect,
+        ConnectorsConnectParams(
+          profile: widget.profile,
+          owner: const AccountOwner(),
+          connectors: [row.connector],
+        ),
+      );
+      final url = started.targets
+          .map((t) => t.connectUrl)
+          .whereType<String>()
+          .firstOrNull;
+      if (url != null) await openExternalUrl(url);
+      if (started.note != null && started.note!.isNotEmpty) {
+        _message = started.note;
+      }
+      var settled = started.settled;
+      var polls = 0;
+      while (!settled && polls < 60 && mounted) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        polls += 1;
+        final status = await transport.call(
+          HermesMethods.connectorsOperationStatus,
+          ConnectionOperationParams(
+            profile: widget.profile,
+            owner: const AccountOwner(),
+            opId: started.opId,
+          ),
+        );
+        settled = status.settled;
+      }
+      if (!mounted) return;
+      setState(() {
+        if (settled) _message = 'Connector updated.';
+        _future = _load();
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _busySlug = null);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = YsTheme.of(context);
+    final muted = YsType.body.flutter.copyWith(
+      color: palette.contentMutedColor,
+    );
     return _SectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Connectors', style: YsType.title.flutter),
-          const SizedBox(height: YsSpace.lg),
-          YsIconWidget(YsIcon.link, size: 32, color: palette.contentMutedColor),
-          const SizedBox(height: YsSpace.md),
-          Text('No connectors yet', style: YsType.heading.flutter),
+          Row(
+            children: [
+              Expanded(child: Text('Connectors', style: YsType.title.flutter)),
+              YsButton.neutral(
+                label: 'Refresh',
+                onPressed: () => setState(() => _future = _load()),
+              ),
+            ],
+          ),
           const SizedBox(height: YsSpace.sm),
           Text(
-            'Connectors will let your agent reach your other accounts, such as '
-            'mail or calendars. None are available yet.',
-            style: YsType.body.flutter.copyWith(
-              color: palette.contentMutedColor,
+            'Hosted apps on your Hermes Nous account: mail, calendars and more.',
+            style: muted,
+          ),
+          const SizedBox(height: YsSpace.lg),
+          FutureBuilder<_ConnectorsData>(
+            future: _future,
+            builder: (context, snap) {
+              if (snap.connectionState != ConnectionState.done) {
+                return Text('Loading connectors…', style: YsType.caption.flutter);
+              }
+              if (snap.hasError) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Connectors could not be loaded: ${snap.error}',
+                      style: YsType.body.flutter.copyWith(
+                        color: palette.errorColor,
+                      ),
+                    ),
+                    const SizedBox(height: YsSpace.sm),
+                    YsButton.neutral(
+                      label: 'Try again',
+                      onPressed: () => setState(() => _future = _load()),
+                    ),
+                  ],
+                );
+              }
+              final data = snap.data!;
+              if (!data.available) {
+                return Text(
+                  'Connectors are not available for this server yet. Sign in to '
+                  'Nous Portal on the Hermes host (hermes auth upgrade), then Refresh.',
+                  style: muted,
+                );
+              }
+              if (data.connectors.isEmpty) {
+                return Text('No connectors on this Nous account yet.', style: muted);
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final row in data.connectors) _row(row, data, palette),
+                ],
+              );
+            },
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: YsSpace.md),
+            Text(
+              _error!,
+              style: YsType.body.flutter.copyWith(color: palette.errorColor),
             ),
+          ],
+          if (_message != null) ...[
+            const SizedBox(height: YsSpace.sm),
+            Text(_message!, style: YsType.caption.flutter),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _row(ConnectorRow row, _ConnectorsData data, YsPalette palette) {
+    final meta = data.catalog[row.connector];
+    final name = meta?.name ?? row.connector;
+    final description = meta?.description ?? '';
+    final busy = _busySlug == row.connector;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: YsSpace.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: YsType.heading.flutter),
+                if (description.isNotEmpty)
+                  Text(
+                    description,
+                    style: YsType.caption.flutter.copyWith(
+                      color: palette.contentMutedColor,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: YsSpace.sm),
+          YsButton.neutral(
+            label: busy
+                ? 'Waiting…'
+                : row.connected
+                    ? 'Connected'
+                    : 'Connect',
+            onPressed: busy || row.connected ? null : () => _connect(row),
           ),
         ],
       ),
