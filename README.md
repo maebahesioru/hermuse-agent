@@ -3,7 +3,7 @@
 > 本家: [yellow-stick/hermuse-agent](https://github.com/yellow-stick/hermuse-agent) ／ このリポジトリは **maebahesioru の個人フォーク**（AGPL-3.0 のまま）。
 > 本家の原文は [README.en.md](README.en.md) を参照。
 
-Muse 風の Hermes Agent クライアント。**Linux と Android のネイティブアプリ（Flutter）**として動く。エージェントの Feed / Ideas / Goals / Library を Hermes プラグイン（`hermuse`）で持ち、チャット・承認・サイドチャット・エージェント専用コンピュータをまとめて扱う。
+Muse 風の Hermes Agent クライアント。**Linux と Android のネイティブアプリ（Flutter）** として動く。エージェントの Feed / Ideas / Goals / Library を Hermes プラグイン（`hermuse`）で持ち、チャット・承認・サイドチャット・エージェント専用コンピュータをまとめて扱う。
 
 ## このフォークの変更点
 
