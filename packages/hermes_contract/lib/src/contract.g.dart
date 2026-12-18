@@ -24599,8 +24599,6 @@ final class SessionResumeParams implements JsonObject {
     'lazy': lazy,
     'defer_history': deferHistory,
     'omit_messages': omitMessages,
-    'eager_build': eagerBuild,
-    'close_on_disconnect': closeOnDisconnect,
   };
 }
 
