@@ -409,7 +409,7 @@ Future<void> _requirePlugin(Ref ref, String instanceId) async {
 
 /// Plugin source the dashboard installs from (public GitHub repo + subdir).
 const hermusePluginIdentifier =
-    'yellow-stick/hermuse-agent/hermes-plugin/hermuse';
+    'maebahesioru/hermuse-agent/hermes-plugin/hermuse';
 
 /// The server guide's install of the plugin by hand, for both kinds of
 /// servers (set up by Hermuse, or by hand).

@@ -1028,9 +1028,9 @@ class RemoteSetup extends _$RemoteSetup {
     return RemotePartState(
       part,
       RemotePartStatus.needsUser,
-      summary: 'Version $version: Hermuse needs 0.21.5 or a later 0.21',
+      summary: 'Version $version: Hermuse needs 1.0.0 or a later 1.0',
       notes: const [
-        'Update Hermes Agent on the server to a 0.21 release from 0.21.5, '
+        'Update Hermes Agent on the server to a 1.0 release from 1.0.0, '
             'then check again.',
       ],
       action: RemoteAction.checkAgain,

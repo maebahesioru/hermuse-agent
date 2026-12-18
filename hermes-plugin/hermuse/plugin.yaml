@@ -4,7 +4,7 @@ description: "Hermuse product layer: Feed, Ideas, Goals, Activity tasks, Library
 author: Yellow Stick
 license: AGPL-3.0-only
 kind: standalone
-requires_hermes: ">=0.21.5,<0.22"
+requires_hermes: ">=1.0.0,<1.1"
 platforms:
   - linux
   - macos

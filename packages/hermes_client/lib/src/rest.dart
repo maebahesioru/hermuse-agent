@@ -50,7 +50,7 @@ final class HermesStatus {
 }
 
 /// The Hermes minor line this build's generated contract targets.
-const supportedHermesLine = '0.21';
+const supportedHermesLine = '1.0';
 
 /// Throws [UnsupportedServerVersion] unless [version] is on [supportedHermesLine].
 void checkSupportedVersion(String version) {
@@ -63,7 +63,7 @@ void checkSupportedVersion(String version) {
 
 /// Hermes Agent releases Hermuse works with (its plugin's `requires_hermes`),
 /// as a version specifier.
-const supportedHermesVersions = '>=0.21.5 <0.22';
+const supportedHermesVersions = '>=1.0.0 <1.1';
 
 /// First `X.Y.Z` release in a text, plus what follows it (`rc1`, `.post1`,
 /// `+local`, …).
@@ -90,8 +90,8 @@ bool hermesVersionSupported(String text) {
   final major = int.tryParse(match[1]!);
   final minor = int.tryParse(match[2]!);
   final patch = int.tryParse(match[3]!);
-  if (major != 0 || minor != 21 || patch == null || patch < 5) return false;
-  return patch > 5 || !_preReleasePattern.hasMatch(match[4]!);
+  if (major != 1 || minor != 0 || patch == null) return false;
+  return patch > 0 || !_preReleasePattern.hasMatch(match[4]!);
 }
 
 /// Minimal typed client of the dashboard REST API.
