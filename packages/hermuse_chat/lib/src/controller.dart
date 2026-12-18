@@ -378,6 +378,10 @@ final class ChatController {
   /// Threads whose prompt was submitted and whose turn has not started yet.
   final Set<String> _localPrompts = {};
 
+  /// Background (parallel) tasks started while the thread was busy:
+  /// thread id -> task ids. Their answers arrive as `background.complete`.
+  final Map<String, Set<String>> _bgTasks = {};
+
   /// Threads running a turn the server started (a scheduled job delivered
   /// to the main chat, the heartbeat): no local message asked for it.
   final Set<String> _serverTurns = {};
@@ -1113,6 +1117,21 @@ final class ChatController {
         if (!payload.running) _settled(threadId);
       case RequestCancelEvent(:final payload):
         _cancelRequest(payload.id, payload.reason);
+      case BackgroundCompleteEvent(:final payload):
+        _bgTasks[threadId]?.remove(payload.taskId);
+        _emit(
+          _updateThread(
+            threadId,
+            (m) => [
+              ...m,
+              Message(
+                id: 'bg-${payload.taskId}',
+                author: Author.agent,
+                blocks: [TextBlock(payload.text)],
+              ),
+            ],
+          ),
+        );
       default:
         break;
     }
@@ -1817,6 +1836,12 @@ final class ChatController {
         ? trimmed
         : '${replyTo.plainText.split('\n').map((l) => '> $l').join('\n')}'
               '\n\n$trimmed';
+    if (_state.busyThreads.contains(threadId)) {
+      // The live turn is running: send this as a parallel background task
+      // (prompt.background) instead of steering the running turn.
+      await _submitParallel(threadId, quoted);
+      return;
+    }
     await _submit(
       threadId,
       Message(
@@ -1827,6 +1852,41 @@ final class ChatController {
       ),
       quoted,
     );
+  }
+
+  /// Runs [text] as a parallel task on a fresh background agent bound to the
+  /// live session (`prompt.background`); the answer arrives as
+  /// `background.complete` with the task id.
+  Future<void> _submitParallel(String threadId, String text) async {
+    final transport = _connection?.transport;
+    final live = _live[threadId];
+    if (transport == null || _state.connection != ChatConnection.ready || live == null) {
+      _appendNotice(threadId, 'Not connected — message not sent');
+      return;
+    }
+    _emit(
+      _updateThread(
+        threadId,
+        (m) => [
+          ...m,
+          Message(
+            id: 'local-${_seq++}',
+            author: Author.user,
+            blocks: [TextBlock(text)],
+          ),
+        ],
+      ),
+    );
+    try {
+      final result = await transport.call(
+        HermesMethods.promptBackground,
+        SideAgentParams(sessionId: live, text: text),
+      );
+      _bgTasks.putIfAbsent(threadId, () => <String>{}).add(result.taskId);
+      _appendNotice(threadId, '並列タスクとして送信（バックグラウンド）', isError: false);
+    } on Object catch (e) {
+      _appendNotice(threadId, 'Not sent: ${_describe(e)}');
+    }
   }
 
   /// Posts [message] in [threadId] and submits [text] as the agent's next

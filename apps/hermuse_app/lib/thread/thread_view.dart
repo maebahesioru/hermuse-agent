@@ -554,7 +554,7 @@ final class _Composer extends StatelessWidget {
                             ),
                           ),
                         ),
-                        child: busy
+                        child: busy && !hasText
                             ? _RoundAction(
                                 key: const ValueKey('stop'),
                                 onPressed: onStop,
