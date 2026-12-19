@@ -1388,7 +1388,10 @@ final class _CompactShell extends StatelessWidget {
         : sideChat
         ? sideChatLabel(state.activeThread.title)
         : 'Main chat';
-    return Stack(
+    return ColoredBox(
+      color: palette.canvasColor,
+      child: SafeArea(
+        child: Stack(
       children: [
         Column(
           children: [
@@ -1533,6 +1536,8 @@ final class _CompactShell extends StatelessWidget {
             ],
           ),
       ],
+    ),
+      ),
     );
   }
 }
