@@ -97,8 +97,8 @@ SPECS: tuple[CronSpec, ...] = (
     ),
     CronSpec(
         key="ideas",
-        name="Hermuse ideas (weekly)",
-        schedule="0 9 * * 1",
+        name="Hermuse ideas (daily)",
+        schedule="0 9 * * *",
         skill_ref=SKILL_REF,
         prompt=_prompt(
             "Refresh the ideas list.",
