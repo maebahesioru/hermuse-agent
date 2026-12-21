@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音声通話 — Hermuse</title>
+<style>
+  :root{color-scheme:light dark;--bg:#f6f6f4;--card:#fff;--text:#1c1c1a;--muted:#6b6b66;--border:#dddcd6;--accent:#b3541e;--accent-text:#fff;--ok:#2e7d32;--ng:#b3261e}
+  @media (prefers-color-scheme:dark){:root{--bg:#16161a;--card:#1f1f24;--text:#ececea;--muted:#a3a39c;--border:#33333a;--accent:#e07a3f}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--text)}
+  header{padding:20px 16px 8px;max-width:720px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:13px;margin:0}
+  main{max-width:720px;margin:0 auto;padding:12px 16px 48px}
+  .panel{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;margin:12px 0;text-align:center}
+  #status{font-size:15px;min-height:1.4em;margin:6px 0 12px}
+  #status.live{color:var(--ok);font-weight:600}
+  #status.err{color:var(--ng)}
+  .callbtn{width:120px;height:120px;border-radius:50%;border:none;font-size:17px;font-weight:700;cursor:pointer;background:var(--ok);color:#fff}
+  .callbtn.on{background:var(--ng)}
+  .callbtn:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+  button.small{border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:999px;padding:8px 16px;cursor:pointer;font-size:14px}
+  button.small:hover{border-color:var(--accent)}
+  #meter{height:8px;background:var(--border);border-radius:4px;margin:12px auto 0;max-width:320px;overflow:hidden}
+  #meterbar{height:100%;width:0%;background:var(--accent);transition:width .1s}
+  .log{text-align:left}
+  .msg{border:1px solid var(--border);border-radius:12px;padding:10px 14px;margin:8px 0;background:var(--card)}
+  .msg .who{font-size:12px;color:var(--muted);margin-bottom:4px}
+  .msg p{margin:0;font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+  .msg.assistant{border-color:var(--accent)}
+  .note{font-size:12px;color:var(--muted);line-height:1.7}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <h1>📞 音声通話（Hermuse）</h1>
+  <p class="sub">HermuseからHermesと声で話すページ。音声認識はメインPCの faster-whisper、応答はHermes本体（gateway）、読み上げは Irodori-TTS（すべてローカル）。</p>
+</header>
+<main>
+  <div class="panel">
+    <div id="status">「通話開始」を押すと、話しかけるだけで会話が続きます</div>
+    <button id="call" class="callbtn" type="button">通話開始</button>
+    <div id="meter"><div id="meterbar"></div></div>
+    <div class="row">
+      <button id="once" class="small" type="button">1回だけ話す（押して録音開始/もう一度押して送信）</button>
+      <button id="interrupt" class="small" type="button">読み上げを止める</button>
+    </div>
+    <p class="note">マイクには安全な接続（https または localhost）が必要です。http の LAN / Tailscale アドレスではブラウザがマイクをブロックすることがあります。その場合は PC の localhost か https 経由で開いてください。</p>
+  </div>
+  <div class="log" id="log"></div>
+</main>
+<script>
+const BASE = "/api/plugins/hermuse/voice";
+const $ = id => document.getElementById(id);
+const statusEl = $("status"), logEl = $("log"), callBtn = $("call"), meterBar = $("meterbar");
+
+let calling = false;          // continuous call mode
+let history = [];             // [{role, content}] replayed to the gateway each turn
+let stream = null, recorder = null, chunks = [];
+let audioCtx = null, analyser = null, vadTimer = null;
+let currentAudio = null;
+let busy = false;             // a turn (stt->chat->tts) is in flight
+
+function setStatus(t, cls){ statusEl.textContent = t; statusEl.className = cls || ""; }
+async function api(path, opts){
+  const r = await fetch(path, Object.assign({credentials:"same-origin"}, opts || {}));
+  if (!r.ok){ let m = "HTTP " + r.status; try{ const d = await r.json(); if (d && (d.error || d.detail)) m = d.error || d.detail; }catch(_){} const e = new Error(m); e.status = r.status; throw e; }
+  return r;
+}
+function addMsg(who, text){
+  const d = document.createElement("div"); d.className = "msg " + (who === "Hermes" ? "assistant" : "user");
+  const w = document.createElement("div"); w.className = "who"; w.textContent = who;
+  const p = document.createElement("p"); p.textContent = text;
+  d.appendChild(w); d.appendChild(p); logEl.prepend(d);
+}
+function speakable(text){
+  return text.replace(/```[\s\S]*?```/g, "コードは画面で見てね。")
+             .replace(/`([^`]*)`/g, "$1")
+             .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+             .replace(/[#>*_~|-]{2,}/g, " ")
+             .replace(/\s+/g, " ").trim().slice(0, 600);
+}
+
+async function transcribe(blob){
+  const r = await api(BASE + "/transcribe", {method:"POST", body: blob});
+  const data = await r.json();
+  return (data.transcript || "").trim();
+}
+
+async function askHermes(text){
+  const r = await api(BASE + "/turn", {method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({text: text, history: history})});
+  const data = await r.json();
+  return (data.reply || "").trim();
+}
+
+async function speak(text){
+  const r = await api(BASE + "/speak", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({text: speakable(text)})});
+  const blob = await r.blob();
+  const url = URL.createObjectURL(blob);
+  stopAudio();
+  const a = new Audio(url); currentAudio = a;
+  await new Promise(resolve => {
+    a.onended = () => resolve();
+    a.onerror = () => resolve();
+    a.play().catch(() => resolve());
+  });
+  URL.revokeObjectURL(url);
+  if (currentAudio === a) currentAudio = null;
+}
+function stopAudio(){ if (currentAudio){ try{ currentAudio.pause(); }catch(_){} currentAudio = null; } }
+
+async function runTurn(blob){
+  busy = true;
+  try{
+    setStatus("聞き取り中…（ローカルWhisper）", "live");
+    const text = await transcribe(blob);
+    if (!text){ setStatus(calling ? "声が聞き取れなかった。もう一度どうぞ" : "声が聞き取れなかった", calling ? "live" : ""); return; }
+    addMsg("あなた", text);
+    setStatus("Hermesが考え中…", "live");
+    const reply = await askHermes(text);
+    if (!reply){ setStatus("Hermesの応答が空だった", "err"); return; }
+    history.push({role:"user", content:text}, {role:"assistant", content:reply});
+    if (history.length > 40) history = history.slice(-40);
+    addMsg("Hermes", reply);
+    setStatus("Hermesが話しています…", "live");
+    await speak(reply);
+    setStatus(calling ? "どうぞ話してください" : "終わりました", calling ? "live" : "");
+  }catch(e){
+    setStatus("エラー: " + e.message, "err");
+  }finally{
+    busy = false;
+    if (calling) startListening();
+  }
+}
+
+// ---- recording with simple VAD (auto-stop on silence) ----
+function startListening(){
+  if (!calling && recorder) return;
+  if (!stream) return;
+  chunks = [];
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  recorder.onstop = () => {
+    clearInterval(vadTimer); meterBar.style.width = "0%";
+    const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
+    recorder = null;
+    if (blob.size > 2000) runTurn(blob);
+    else if (calling) startListening();
+  };
+  recorder.start(250);
+  const buf = new Uint8Array(analyser.fftSize);
+  let spoke = false, silentSince = 0, startedAt = Date.now();
+  vadTimer = setInterval(() => {
+    analyser.getByteTimeDomainData(buf);
+    let sum = 0; for (let i = 0; i < buf.length; i++){ const v = (buf[i] - 128) / 128; sum += v * v; }
+    const rms = Math.sqrt(sum / buf.length);
+    meterBar.style.width = Math.min(100, rms * 300) + "%";
+    const now = Date.now();
+    if (rms > 0.02){ spoke = true; silentSince = now; }
+    if (!spoke && !calling && now - startedAt > 30000) stopRecording();
+    if (spoke && now - silentSince > 1400) stopRecording();
+    if (now - startedAt > 30000) stopRecording();
+  }, 100);
+  setStatus("聞いています…どうぞ話してください", "live");
+}
+function stopRecording(){ if (recorder && recorder.state !== "inactive"){ try{ recorder.stop(); }catch(_){} } }
+
+async function startCall(){
+  if (!navigator.mediaDevices || !window.MediaRecorder){
+    setStatus("このブラウザ/接続ではマイクが使えません（https か localhost で開いてください）", "err"); return;
+  }
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({audio: true});
+  }catch(e){ setStatus("マイクの許可が得られなかった: " + e.message, "err"); return; }
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  analyser = audioCtx.createAnalyser(); analyser.fftSize = 2048;
+  audioCtx.createMediaStreamSource(stream).connect(analyser);
+  calling = true;
+  callBtn.textContent = "通話終了"; callBtn.classList.add("on");
+  startListening();
+}
+function endCall(){
+  calling = false;
+  callBtn.textContent = "通話開始"; callBtn.classList.remove("on");
+  stopRecording(); stopAudio();
+  if (stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  setStatus("通話を終了しました");
+}
+callBtn.onclick = () => { calling ? endCall() : startCall(); };
+$("interrupt").onclick = () => { stopAudio(); if (calling && !busy && !recorder) startListening(); };
+
+// one-shot manual recording
+let onceRecording = false;
+$("once").onclick = async () => {
+  if (onceRecording){ stopRecording(); onceRecording = false; return; }
+  if (calling){ setStatus("通話モード中はそちらで話してください", "err"); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder){ setStatus("このブラウザ/接続ではマイクが使えません（https か localhost で開いてください）", "err"); return; }
+  if (!stream){
+    try{ stream = await navigator.mediaDevices.getUserMedia({audio: true}); }catch(e){ setStatus("マイクの許可が得られなかった: " + e.message, "err"); return; }
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioCtx.createAnalyser(); analyser.fftSize = 2048;
+    audioCtx.createMediaStreamSource(stream).connect(analyser);
+  }
+  onceRecording = true;
+  setStatus("録音中…もう一度押すと送信します", "live");
+  chunks = [];
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  recorder.onstop = () => {
+    const blob = new Blob(chunks, {type: recorder.mimeType || "audio/webm"});
+    recorder = null; onceRecording = false;
+    if (blob.size > 2000) runTurn(blob); else setStatus("音声が短すぎました");
+  };
+  recorder.start(250);
+};
+</script>
+</body>
+</html>

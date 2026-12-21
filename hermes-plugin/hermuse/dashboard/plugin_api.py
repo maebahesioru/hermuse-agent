@@ -21,8 +21,8 @@ import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket
-from fastapi.responses import FileResponse, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 from starlette.requests import HTTPConnection
 
@@ -34,6 +34,7 @@ import feed_images  # noqa: E402
 import media  # noqa: E402
 import store  # noqa: E402
 import subscription_bridge  # noqa: E402
+import voice_call  # noqa: E402
 from computer import runtime as computer_runtime  # noqa: E402
 from computer import setup as computer_setup  # noqa: E402
 from computer import state as computer_state  # noqa: E402
@@ -1038,3 +1039,78 @@ class _ComputerViewer:
         while True:
             await self.push_state()
             await asyncio.sleep(_STATE_PERIOD_S)
+
+
+# --- Voice call -------------------------------------------------------------
+# Hermuse voice call (added 2026-12-22): the call page plus the three
+# pipeline routes live in the sibling ``voice_call`` module (local
+# faster-whisper STT -> Hermes gateway API -> local Irodori-TTS).
+# Telegram Bot API has no voice-call primitive, so the call lives here
+# in the Hermuse surface instead.
+
+
+class VoiceSpeakBody(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class VoiceTurnBody(BaseModel):
+    text: str = Field(min_length=1, max_length=8000)
+    history: list[dict[str, Any]] = Field(default_factory=list, max_length=40)
+
+
+@router.get("/voice/status")
+def voice_status_route():
+    return voice_call.status(get_hermes_home())
+
+
+@router.get("/voice/call")
+def voice_call_page():
+    page = Path(__file__).resolve().parent / "voice_call.html"
+    if not page.is_file():
+        raise _not_found("voice call page")
+    return HTMLResponse(page.read_text(encoding="utf-8"))
+
+
+@router.post("/voice/transcribe")
+async def voice_transcribe_route(request: Request):
+    data = await request.body()
+    if not data:
+        raise HTTPException(status_code=400, detail="empty audio body")
+    if len(data) > 25 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="audio too large")
+    mime = (request.headers.get("content-type") or "").split(";")[0].strip()
+    ext = voice_call._EXT_BY_MIME.get(mime, "webm")
+    try:
+        transcript = voice_call.transcribe_bytes(
+            data, f"voice.{ext}", mime or "audio/webm"
+        )
+    except Exception:
+        log.exception("hermuse voice: transcription failed")
+        raise HTTPException(
+            status_code=502, detail="transcription failed (local STT server)"
+        )
+    return {"ok": True, "transcript": transcript}
+
+
+@router.post("/voice/speak")
+def voice_speak_route(payload: VoiceSpeakBody):
+    try:
+        audio = voice_call.speak_bytes(payload.text)
+    except Exception:
+        log.exception("hermuse voice: TTS failed")
+        raise HTTPException(status_code=502, detail="TTS failed (local Irodori server)")
+    return Response(
+        content=audio, media_type="audio/wav", headers={"Cache-Control": "no-store"}
+    )
+
+
+@router.post("/voice/turn")
+def voice_turn_route(payload: VoiceTurnBody):
+    try:
+        reply = voice_call.turn_reply(get_hermes_home(), payload.history, payload.text)
+    except Exception:
+        log.exception("hermuse voice: gateway turn failed")
+        raise HTTPException(
+            status_code=502, detail="Hermes reply failed (gateway API server)"
+        )
+    return {"ok": True, "reply": reply}
