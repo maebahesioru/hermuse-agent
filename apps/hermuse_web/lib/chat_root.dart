@@ -27,6 +27,7 @@ import 'scope.dart';
 import 'screens.dart';
 import 'sidebar.dart';
 import 'settings.dart';
+import 'tools.dart';
 import 'thread.dart';
 
 /// The chat root: routes relay/instances/chat screens and owns the shell.
@@ -638,6 +639,7 @@ class _HermuseChatRootState extends State<HermuseChatRoot>
         instance: instance,
         profile: controller.profile,
       ),
+      HermuseDestination.tools => HermuseTools(instance: instance),
     };
 
     // The agent's computer takes everything right of the rail.

@@ -1140,3 +1140,135 @@ def voice_turn_route(payload: VoiceTurnBody):
             status_code=502, detail="Hermes reply failed (gateway API server)"
         )
     return {"ok": True, "reply": reply}
+
+
+# --- Tools: phone / real browser / Hermuse Network (2026-12-22) ------------
+
+class PhoneCallBody(BaseModel):
+    number: str = Field(min_length=3, max_length=24)
+
+
+class PhoneSmsBody(BaseModel):
+    number: str = Field(min_length=3, max_length=24)
+    text: str = Field(min_length=1, max_length=1000)
+
+
+def _run_command(argv: list[str], *, env_extra: dict[str, str] | None = None,
+                 timeout: int = 150) -> dict[str, Any]:
+    import os as _os
+    import subprocess
+    env = dict(_os.environ)
+    if env_extra:
+        env.update(env_extra)
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)
+        return {"ok": r.returncode == 0, "output": ((r.stdout or "") + (r.stderr or ""))[-2000:]}
+    except Exception as exc:  # noqa: BLE001 - report, never raise to the model
+        return {"ok": False, "output": f"{type(exc).__name__}: {exc}"}
+
+
+def _phone_ctl() -> Path:
+    return Path.home() / ".hermes" / "skills" / "phone-call-sms" / "scripts" / "phone_ctl.py"
+
+
+@router.post("/tools/phone/call")
+def tools_phone_call(payload: PhoneCallBody):
+    return _run_command(
+        [sys.executable, str(_phone_ctl()), "call", payload.number.strip(), "--confirm"],
+        env_extra={"HERMES_PHONE_ALLOW_CALL": "1"},
+    )
+
+
+@router.post("/tools/phone/sms")
+def tools_phone_sms(payload: PhoneSmsBody):
+    return _run_command(
+        [sys.executable, str(_phone_ctl()), "sms-send", payload.number.strip(), payload.text, "--confirm"],
+        env_extra={"HERMES_PHONE_ALLOW_SMS": "1"},
+    )
+
+
+@router.post("/tools/realbrowser/{action}")
+def tools_realbrowser(action: str):
+    if action not in ("start", "stop"):
+        raise HTTPException(status_code=400, detail="action must be start or stop")
+    script = Path.home() / ".hermes" / "real-browser" / ("launch.sh" if action == "start" else "stop.sh")
+    if not script.is_file():
+        raise HTTPException(status_code=404, detail="real-browser scripts not found")
+    return _run_command(["bash", str(script)], timeout=90)
+
+
+def _network_path(home: Path) -> Path:
+    return store.hermuse_root(home) / "network.json"
+
+
+def _network_load(home: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(_network_path(home).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _network_save(home: Path, data: dict[str, Any]) -> None:
+    p = _network_path(home)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(p)
+
+
+@router.get("/tools/network")
+def tools_network_status():
+    home = get_hermes_home()
+    data = _network_load(home)
+    return {"ok": True, "invite": data.get("invite"), "peers": data.get("peers", [])}
+
+
+class NetworkInviteBody(BaseModel):
+    label: str = Field(default="", max_length=60)
+
+
+class NetworkAcceptBody(BaseModel):
+    code: str = Field(min_length=4, max_length=24)
+    label: str = Field(default="", max_length=60)
+
+
+@router.post("/tools/network/invite")
+def tools_network_invite(payload: NetworkInviteBody | None = None):
+    import secrets
+    from datetime import datetime, timezone
+    home = get_hermes_home()
+    data = _network_load(home)
+    code = "-".join((secrets.token_hex(2).upper(), secrets.token_hex(2).upper()))
+    data["invite"] = {
+        "code": code,
+        "label": (payload.label if payload else "").strip(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    _network_save(home, data)
+    return {"ok": True, "invite": data["invite"]}
+
+
+@router.post("/tools/network/accept")
+def tools_network_accept(payload: NetworkAcceptBody):
+    from datetime import datetime, timezone
+    home = get_hermes_home()
+    data = _network_load(home)
+    peers = [p for p in data.get("peers", []) if isinstance(p, dict) and p.get("code") != payload.code]
+    peers.append({
+        "code": payload.code.upper(),
+        "label": payload.label.strip(),
+        "connected_at": datetime.now(timezone.utc).isoformat(),
+    })
+    data["peers"] = peers
+    _network_save(home, data)
+    return {"ok": True, "peers": peers}
+
+
+@router.post("/tools/network/remove")
+def tools_network_remove(payload: NetworkAcceptBody):
+    home = get_hermes_home()
+    data = _network_load(home)
+    data["peers"] = [p for p in data.get("peers", []) if isinstance(p, dict) and p.get("code") != payload.code.upper()]
+    _network_save(home, data)
+    return {"ok": True, "peers": data["peers"]}
