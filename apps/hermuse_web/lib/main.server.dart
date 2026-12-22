@@ -45,7 +45,7 @@ void main() {
         link(rel: 'icon', href: '/icons/favicon-48.png', type: 'image/png'),
         link(rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png'),
         // Runtime Japanese UI layer (EN→JA text/attribute replacement).
-        script(src: '/i18n-ja.js', defer: true),
+        script(src: '/i18n-ja.js?v=20261222b', defer: true),
         script(content: _registerServiceWorker),
       ],
       body: const App(),
