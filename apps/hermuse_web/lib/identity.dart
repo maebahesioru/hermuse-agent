@@ -667,10 +667,10 @@ class _MemoryEditorState extends State<_MemoryEditor> {
                 ]),
                 span([
                   .text(
-                    "This is your agent's long-term memory: facts and "
-                    'preferences worth keeping, gathered from your '
-                    'conversations. It can be out of date; edit anything or '
-                    'ask your agent to forget something.',
+                    'これはエージェントの長期記憶です。会話から集めた、'
+                    '覚えておく価値のある事実や好み。古くなっていることも'
+                    'あります。何でも編集できますし、忘れてもらうよう'
+                    '頼むこともできます。',
                   ),
                 ]),
               ]),
