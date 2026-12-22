@@ -227,13 +227,13 @@ bool _constantTimeEquals(String a, String b) {
 /// may proceed, otherwise the 403 [Response]. Disabled when no origin is
 /// configured (local development).
 Response? _checkCsrf(Request request, RelayConfig config) {
-  if (config.origin.isEmpty) return null;
+  if (config.allowedOrigins.isEmpty) return null;
   if (request.method == 'GET' ||
       request.method == 'HEAD' ||
       request.method == 'OPTIONS') {
     return null;
   }
-  if (request.headers['origin'] == config.origin) return null;
+  if (config.allowedOrigins.contains(request.headers['origin'])) return null;
   return _json(403, {'error': 'bad origin'});
 }
 
@@ -366,7 +366,8 @@ Future<Response> _proxyWs(
 ) async {
   // shelf_web_socket enforces allowedOrigins itself (403 on mismatch); this
   // explicit check keeps the behaviour visible and testable at this layer.
-  if (config.origin.isNotEmpty && request.headers['origin'] != config.origin) {
+  if (config.allowedOrigins.isNotEmpty &&
+      !config.allowedOrigins.contains(request.headers['origin'])) {
     return _json(403, {'error': 'bad origin'});
   }
   final cookieSession = CookieJar.sessionIdFromCookieHeader(
@@ -433,7 +434,7 @@ Future<Response> _proxyWs(
       ),
       cancelOnError: false,
     );
-  }, protocols: offeredProtocols, allowedOrigins: config.origin.isEmpty ? null : [config.origin])(request);
+  }, protocols: offeredProtocols, allowedOrigins: config.allowedOrigins.isEmpty ? null : config.allowedOrigins)(request);
 }
 
 Response _json(int status, Map<String, Object?> body) => Response(

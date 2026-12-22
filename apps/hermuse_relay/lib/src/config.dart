@@ -16,6 +16,15 @@ class RelayConfig {
   /// [RelayConfig.fromEnv]; only in-process tests construct it empty.
   final String origin;
 
+  /// Extra allowed origins (e.g. a public tunnel hostname) besides [origin].
+  final List<String> extraOrigins;
+
+  /// Origin used by `/relay/*` admin routes and for CSRF checks.
+  List<String> get allowedOrigins => [
+        if (origin.isNotEmpty) origin,
+        ...extraOrigins,
+      ];
+
   /// Optional directory holding the built Jaspr site, served same-origin.
   final String? staticDir;
 
@@ -28,6 +37,7 @@ class RelayConfig {
     this.dbPath = 'hermuse_relay.db',
     required this.adminToken,
     required this.origin,
+    this.extraOrigins = const [],
     this.staticDir,
     this.upstreams = const [],
   });
@@ -59,6 +69,23 @@ class RelayConfig {
         'https://chat.example.com; refusing to start.',
       );
     }
+    final extraOrigins = <String>[];
+    for (final raw in (env['HERMUSE_RELAY_EXTRA_ORIGINS'] ?? '').split(',')) {
+      final entry = raw.trim();
+      if (entry.isEmpty) continue;
+      final parsed = Uri.tryParse(entry);
+      if (parsed == null ||
+          !const {'http', 'https'}.contains(parsed.scheme) ||
+          parsed.host.isEmpty ||
+          parsed.hasQuery ||
+          (parsed.path.isNotEmpty && parsed.path != '/')) {
+        throw StateError(
+          'HERMUSE_RELAY_EXTRA_ORIGINS contains a malformed origin "$entry"; '
+          'refusing to start.',
+        );
+      }
+      if (!extraOrigins.contains(parsed.origin)) extraOrigins.add(parsed.origin);
+    }
     final staticDir = env['HERMUSE_RELAY_STATIC_DIR']?.trim();
     final upstreams = <String>[];
     for (final entry in (env['HERMUSE_RELAY_UPSTREAMS'] ?? '').split(',')) {
@@ -77,6 +104,7 @@ class RelayConfig {
       dbPath: (env['HERMUSE_RELAY_DB'] ?? 'hermuse_relay.db').trim(),
       adminToken: token,
       origin: originUri.origin,
+      extraOrigins: extraOrigins,
       staticDir: staticDir == null || staticDir.isEmpty ? null : staticDir,
       upstreams: upstreams,
     );
