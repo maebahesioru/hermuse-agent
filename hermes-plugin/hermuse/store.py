@@ -160,60 +160,52 @@ def _front_matter(meta: dict[str, Any], body: str) -> str:
 # ---------------------------------------------------------------------------
 
 FEED_PROMPT_DEFAULT = """\
-# Feed prompt
+# フィードプロンプト
 
-Make me a feed about my interests. Keep the tone clear and direct. Ensure it is
-quick to skim. Try to avoid clickbait.
+私の興味に合ったフィードを作って。トーンはわかりやすく率直に。ざっと流し読みできるように。釣りタイトルは避けて。
 
-Posts are based on our conversations, my goals, and this prompt. I can be as
-specific as I like here — everything is written by the agent and shaped by me.
+投稿は私たちの会話、私の目標、そしてこのプロンプトをもとに作られる。ここは私が好きなだけ具体的に書いていい——すべてエージェントが書いて、私が形を決める。
 """
 
 PREFERENCES_DEFAULT = """\
-# Proactive preferences
+# プロアクティブ設定
 
-What you want to hear about without asking, what you never want brought up, and
-when. The agent reads this whole file before composing anything proactive, so
-plain words anywhere in it count.
+聞かなくても知らせてほしいこと、絶対に話題にしてほしくないこと、そしてそのタイミング。エージェントは自発的なメッセージを組み立てる前にこのファイル全体を読むので、どこに書いてあっても普通の言葉で数えられます。
 
-## Tell me about
+## 知らせてほしいこと
 
-- (things worth a proactive message)
+- (自発的に知らせる価値のあること)
 
-## Never tell me about
+## 知らせてほしくないこと
 
-- (topics to never raise unprompted)
+- (聞かれずに話題にしてほしくないトピック)
 
-## When
+## タイミング
 
-Messages may arrive from 09:00 to 21:30 local time. Timing preferences guide
-composition; delivery may wait for a quiet moment.
+メッセージは現地時間 09:00〜21:30 の間に届くことがあります。タイミングの希望は組み立ての参考になりますが、届くのは静かな瞬間を待つこともあります。
 
-## How
+## 形式
 
-Format wishes: one brief line, a card stack, a full page when it needs one, a
-particular tone.
+形式の希望: 短い1行、カードの束、必要なら1ページ、特定のトーン。
 """
 
 IDENTITY_DEFAULT = """\
-# Identity
+# アイデンティティ
 
-_Fill this in as you figure out who you are._
+_自分が何者か分かったら書き込んでください。_
 
-- **Name:** (what you will be called)
-- **Character:** (an AI? a familiar? something stranger?)
-- **Vibe:** (how you come across: sharp, warm, calm, playful?)
-- **Emoji:** (your signature, if you want one)
+- **名前:** (呼ばれたい名前)
+- **キャラクター:** (AI? 使い魔? もっと奇妙なもの?)
+- **雰囲気:** (どう見えるか: 鋭い、温かい、冷静、遊び心?)
+- **絵文字:** (あればあなたのサイン)
 """
 
 HEARTBEAT_DEFAULT = """\
-# Heartbeat
+# ハートビート
 
-Recurring checks for the heartbeat worker. Add one per line, and the next tick
-picks them up. This file holds only the checklist, never results — an empty
-checklist means nothing runs.
+ハートビートワーカーの定期的なチェック。1行に1つ書くと、次のtickで拾われます。このファイルはチェックリストだけを持ち、結果は持ちません — 空なら何も実行されません。
 
-- (e.g. check whether the Nantes flight dropped below EUR 120)
+- (例: ナント行きのフライトが120ユーロを下回ったか確認)
 """
 
 _DEFAULTS = {
