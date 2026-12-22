@@ -15,7 +15,35 @@ final class HermuseDatabase extends _$HermuseDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) => m.createAll(),
+    onCreate: (m) async {
+      // Some browser storages (IndexedDB fallback without OPFS) keep the
+      // schema but lose the `user_version` pragma across reloads, so drift
+      // treats an existing database as freshly created and runs createAll()
+      // again ("trigger messages_fts_insert already exists"). Create only
+      // the entities that are actually missing instead.
+      final existing = await m.database
+          .customSelect(
+            "SELECT name FROM sqlite_master "
+            "WHERE type IN ('table', 'trigger')",
+          )
+          .get();
+      final names = {for (final row in existing) row.read<String>('name')};
+      final entities = <(String, DatabaseSchemaEntity)>[
+        (instances.actualTableName, instances),
+        (sessions.actualTableName, sessions),
+        (messages.actualTableName, messages),
+        (messagesFts.actualTableName, messagesFts),
+        (messagesFtsInsert.entityName, messagesFtsInsert),
+        (messagesFtsDelete.entityName, messagesFtsDelete),
+        (messagesFtsUpdate.entityName, messagesFtsUpdate),
+        (settings.actualTableName, settings),
+      ];
+      for (final (name, entity) in entities) {
+        if (!names.contains(name)) {
+          await m.create(entity);
+        }
+      }
+    },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         // Side chat archive and pins.
