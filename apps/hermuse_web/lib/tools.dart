@@ -40,6 +40,8 @@ class HermuseTools extends StatefulComponent {
       gap: .all(YsSpace.sm.px),
     ),
     css('.hermuse-tool-field').styles(width: 220.px, maxWidth: 100.percent),
+    css('.hermuse-tool-field input').styles(width: 100.percent, minWidth: .zero),
+    css('.hermuse-tool-field textarea').styles(width: 100.percent, minWidth: .zero),
     css('.hermuse-tool-grow').styles(flex: .grow(1), minWidth: 200.px),
     css('.hermuse-tool-msg').styles(
       color: .variable('--content-muted'),
