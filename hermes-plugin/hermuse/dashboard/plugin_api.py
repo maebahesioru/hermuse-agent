@@ -1415,3 +1415,143 @@ def tools_connectors_list():
         return {"ok": r.returncode == 0, "output": ((r.stdout or "") + (r.stderr or ""))[-4000:]}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "output": f"{type(exc).__name__}: {exc}"}
+
+
+_CONNECTOR_JA: dict[str, str] = {
+    'Create, read, and edit presentations': 'プレゼンテーションを作成、閲覧、編集する',
+    'Create, send, and track documents': 'ドキュメントの作成、送信、追跡',
+    'Find contacts and manage outreach': '連絡先を見つけてアウトリーチを管理する',
+    'Find, create, and edit designs': 'デザインの検索、作成、編集',
+    'Find, read, and manage files and folders': 'ファイルとフォルダーの検索、読み取り、管理',
+    'Find, read, and organise files': 'ファイルの検索、読み取り、整理',
+    'Investigate issues, events, and releases': '問題、イベント、リリースを調査する',
+    'Investigate metrics, logs, incidents, and dashboards': 'メトリクス、ログ、インシデント、ダッシュボードを調査する',
+    'Investigate monitors, incidents, and logs': 'モニター、インシデント、ログを調査する',
+    'Look up people and company records': '人物や会社の記録を検索する',
+    'Manage Postgres projects and branches, and run SQL': 'Postgres プロジェクトとブランチを管理し、SQL を実行する',
+    'Manage SQLite databases and groups': 'SQLite データベースとグループを管理する',
+    'Manage people, campaigns, and broadcasts': '人材、キャンペーン、ブロードキャストを管理する',
+    'Manage products, orders, and customers': '製品、注文、顧客を管理する',
+    'Manage projects and deployments, and read logs': 'プロジェクトとデプロイメントを管理し、ログを読み取る',
+    'Manage projects, databases, and functions': 'プロジェクト、データベース、機能を管理する',
+    'Manage projects, services, and deployments': 'プロジェクト、サービス、展開を管理する',
+    'Manage zones, DNS, Workers, and storage': 'ゾーン、DNS、ワーカー、ストレージを管理する',
+    'Post and moderate in a server as a bot': 'ボットとしてサーバーに投稿およびモデレートする',
+    'Query ClickHouse Cloud data': 'ClickHouse Cloud データのクエリ',
+    'Query product analytics and feature flags': '製品分析と機能フラグのクエリ',
+    'Read and answer customer support threads': 'カスタマー サポート スレッドを読んで回答する',
+    'Read and edit bases, tables, and records': 'ベース、テーブル、レコードの読み取りと編集',
+    'Read and edit spreadsheets': 'スプレッドシートの読み取りと編集',
+    'Read and manage candidates, jobs, and interviews': '候補者、求人、面接を読んで管理する',
+    'Read and manage customers, products, and payments': '顧客、製品、支払いの読み取りと管理',
+    'Read and manage tasks and projects': 'タスクとプロジェクトの読み取りと管理',
+    'Read and manage to-do lists': 'To Do リストを読んで管理する',
+    'Read and post messages, and search channels': 'メッセージの読み取りと投稿、およびチャネルの検索',
+    'Read bookings and manage scheduling links': '予約の読み取りとスケジュールリンクの管理',
+    'Read conversations, contacts, and help articles': '会話、連絡先、ヘルプ記事を読む',
+    'Read your schedule and create or change events': 'スケジュールを読んでイベントを作成または変更する',
+    'Read, search, draft, and send email': '電子メールの読み取り、検索、下書き、送信',
+    'Read, write, and edit documents': 'ドキュメントの読み取り、書き込み、編集',
+    'Research keywords, domains, and competitors': 'キーワード、ドメイン、競合他社を調査する',
+    'Run questions and read dashboards': '質問を実行し、ダッシュボードを読む',
+    'Search and read product documentation': '製品ドキュメントを検索して読む',
+    'Search meeting notes and transcripts': '会議のメモと記録を検索する',
+    'Search, create, and update issues': '問題の検索、作成、更新',
+    'Search, create, and update issues and projects': '課題とプロジェクトを検索、作成、更新する',
+    'Search, read, and edit pages and databases': 'ページとデータベースの検索、読み取り、編集',
+    'Search, read, and write wiki pages': 'Wiki ページの検索、読み取り、書き込み',
+    'Send and manage transactional email': 'トランザクション電子メールの送信と管理',
+    'Send email and manage lists and templates': '電子メールを送信し、リストとテンプレートを管理する',
+    'Use Adobe Marketing Agent through Hermes': 'Hermes を通じて Adob\u200b\u200be Marketing Agent を使用する',
+    'Use Ahrefs through Hermes': 'Hermesを通じて Ahrefs を使用する',
+    'Use Amplitude through Hermes': 'Hermesを通じて振幅を使用する',
+    'Use Cashfree Payments through Hermes': 'Hermesを通じてキャッシュフリー決済を利用する',
+    'Use Circleback through Hermes': 'Hermes経由でサークルバックを利用する',
+    'Use Clickup through Hermes': 'Hermesを通じてクリックアップを使用する',
+    'Use Coinbase Agents through Hermes': 'Hermesを通じて Coinbase エージェントを使用する',
+    'Use Coinbase Wallet through Hermes': 'Hermesを通じて Coinbase ウォレットを使用する',
+    'Use Greptile through Hermes': 'Hermesを通じてグレプタイルを使用する',
+    'Use Higgsfield through Hermes': 'Hermesを通じてヒッグスフィールドを使用する',
+    'Use Memelord through Hermes': 'Hermes経由でミームロードを使用する',
+    'Use Plaid through Hermes': 'Hermesを通じてチェック柄を使用',
+    'Use Pylon through Hermes': 'Hermesを通してパイロンを使用する',
+    'Use Ramp through Hermes': 'Hermes経由でランプを使用する',
+    'Use Statsig through Hermes': 'Hermes を通じて Statsig を使用する',
+    'Use Todoist through Hermes': 'Hermes 経由で Todoist を使用する',
+    'Use Wispr Flow through Hermes': 'Hermesを通じて Wispr フローを使用する',
+    'Commerce': '商業',
+    'Communication': 'コミュニケーション',
+    'Data and monitoring': 'データとモニタリング',
+    'Design and media': 'デザインとメディア',
+    'Developer': '開発者',
+    'Files and docs': 'ファイルとドキュメント',
+    'Sales and support': '販売とサポート',
+    'Work management': '作業管理',
+}
+
+_CONNECTOR_CATALOG_CACHE: dict[str, Any] = {"at": 0.0, "apps": []}
+
+
+@router.get("/tools/connectors/catalog")
+def tools_connectors_catalog():
+    import time as _time
+    from tools.connectors.portal.client import PortalConnectorClient
+    now = _time.time()
+    if _CONNECTOR_CATALOG_CACHE["apps"] and now - float(_CONNECTOR_CATALOG_CACHE["at"]) < 600.0:
+        return {"ok": True, "apps": _CONNECTOR_CATALOG_CACHE["apps"]}
+    entries = []
+    try:
+        cat = PortalConnectorClient().public_catalog()
+        entries = list(cat.model_dump(by_alias=True).get("connectors") or [])
+    except Exception:  # noqa: BLE001 - fall back to connected flags below
+        entries = []
+    flags: dict[str, bool] = {}
+    try:
+        from tools.connectors.managed import managed_client
+        for r in managed_client(creates_guest=True).list_connectors():
+            flags[str(r.get("connector", ""))] = bool(r.get("connected"))
+    except Exception:  # noqa: BLE001
+        pass
+    accounts: dict[str, list[dict[str, Any]]] = {}
+    try:
+        for a in PortalConnectorClient().list_accounts():
+            accounts.setdefault(str(a.get("connector", "")), []).append({
+                "id": a.get("connectionId") or a.get("connection_id"),
+                "label": a.get("label") or a.get("name") or "",
+                "alias": a.get("alias"),
+                "status": a.get("status"),
+                "disabled": bool(a.get("disabled")),
+            })
+    except Exception:  # noqa: BLE001
+        pass
+    apps = []
+    seen = set()
+    for e in entries:
+        slug = str(e.get("slug") or e.get("connector") or "")
+        if not slug:
+            continue
+        seen.add(slug)
+        acc = accounts.get(slug, [])
+        desc_en = str(e.get("description") or "")
+        cat_en = str(e.get("category") or "")
+        apps.append({
+            "slug": slug,
+            "name": str(e.get("name") or slug),
+            "description": desc_en,
+            "description_ja": _CONNECTOR_JA.get(desc_en, ""),
+            "category": cat_en,
+            "category_ja": _CONNECTOR_JA.get(cat_en, ""),
+            "logoUrl": e.get("logoUrl") or e.get("logo_url"),
+            "connected": bool(flags.get(slug)) or any(not a["disabled"] for a in acc),
+            "accounts": acc,
+        })
+    for slug, acc in accounts.items():
+        if slug in seen:
+            continue
+        apps.append({"slug": slug, "name": slug, "description": "", "category": "",
+                     "logoUrl": None, "connected": any(not a["disabled"] for a in acc),
+                     "accounts": acc})
+    apps.sort(key=lambda a: (not a["connected"], a["name"].lower()))
+    _CONNECTOR_CATALOG_CACHE["at"] = now
+    _CONNECTOR_CATALOG_CACHE["apps"] = apps
+    return {"ok": True, "apps": apps}

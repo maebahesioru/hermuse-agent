@@ -11,7 +11,8 @@ import 'package:yellow_stick_ui_web/yellow_stick_ui_web.dart';
 
 import 'route_styles.dart';
 
-/// Connectors page: connected accounts + available apps + multi-account add.
+/// Connectors page: every available app as a row with a connect button,
+/// its description, and the connected accounts (multi-account ready).
 class HermuseConnectors extends StatefulComponent {
   const HermuseConnectors({required this.instance, super.key});
 
@@ -24,43 +25,87 @@ class HermuseConnectors extends StatefulComponent {
   // ignore: unused_element
   static List<StyleRule> get styles => [
     ...hermuseRouteStyles,
-    css('.hermuse-conn-card').styles(
-      display: .flex,
-      flexDirection: .column,
-      gap: .all(YsSpace.md.px),
-      padding: .all(YsSpace.lg.px),
-      radius: .circular(YsRadius.bubble.px),
-      backgroundColor: .variable('--paper'),
-      margin: .only(bottom: YsSpace.lg.px),
-    ),
     css('.hermuse-conn-row').styles(
       display: .flex,
       flexWrap: .wrap,
       alignItems: .end,
       gap: .all(YsSpace.sm.px),
     ),
-    css('.hermuse-conn-field').styles(width: 210.px, maxWidth: 100.percent),
-    css('.hermuse-conn-pre').styles(
-      fontSize: 12.px,
-      whiteSpace: .preWrap,
-      margin: .zero,
-    ),
+    css('.hermuse-conn-field').styles(width: 280.px, maxWidth: 100.percent),
     css('.hermuse-conn-msg').styles(
       color: .variable('--content-muted'),
       fontSize: 13.px,
       margin: .zero,
       whiteSpace: .preWrap,
     ),
+    css('.hermuse-app-row').styles(
+      display: .flex,
+      alignItems: .start,
+      gap: .all(YsSpace.md.px),
+      padding: .all(YsSpace.md.px),
+      radius: .circular(YsRadius.bubble.px),
+      backgroundColor: .variable('--paper'),
+      margin: .only(bottom: YsSpace.sm.px),
+    ),
+    css('.hermuse-app-logo').styles(
+      width: 34.px,
+      height: 34.px,
+      radius: .circular(10.px),
+      backgroundColor: .variable('--paper-clear'),
+      display: .flex,
+      alignItems: .center,
+      justifyContent: .center,
+      fontSize: 15.px,
+      raw: {'flex-shrink': '0'},
+    ),
+    css('.hermuse-app-main').styles(
+      flex: .grow(1),
+      display: .flex,
+      flexDirection: .column,
+      gap: .all(4.px),
+      raw: {'min-width': '0'},
+    ),
+    css('.hermuse-app-head').styles(
+      display: .flex,
+      flexWrap: .wrap,
+      alignItems: .center,
+      gap: .all(8.px),
+    ),
+    css('.hermuse-app-name').styles(fontSize: 15.px),
+    css('.hermuse-app-slug').styles(
+      fontSize: 11.px,
+      color: .variable('--content-muted'),
+    ),
+    css('.hermuse-app-cat').styles(
+      fontSize: 11.px,
+      color: .variable('--content-muted'),
+    ),
+    css('.hermuse-app-desc').styles(fontSize: 13.px, margin: .zero),
+    css('.hermuse-app-on').styles(fontSize: 11.px, color: .variable('--accent')),
+    css('.hermuse-app-off').styles(
+      fontSize: 11.px,
+      color: .variable('--content-muted'),
+    ),
+    css('.hermuse-app-accounts').styles(
+      display: .flex,
+      flexWrap: .wrap,
+      gap: .all(6.px),
+    ),
+    css('.hermuse-app-account').styles(
+      fontSize: 11.px,
+      padding: .symmetric(horizontal: 7.px, vertical: 2.px),
+      radius: .circular(999.px),
+      backgroundColor: .variable('--paper-clear'),
+    ),
   ];
 }
 
 class _HermuseConnectorsState extends State<HermuseConnectors> {
-  String _accounts = '';
-  String _catalog = '';
-  String _app = 'gmail';
-  String _alias = '';
+  List<Map<String, Object?>> _apps = const [];
+  bool _loading = true;
+  String _q = '';
   String _msg = '';
-  bool _busy = false;
+  String? _busySlug;
 
   String get _base {
     final s = component.instance.baseUrl.toString();
@@ -73,55 +118,42 @@ class _HermuseConnectorsState extends State<HermuseConnectors> {
     if (kIsWeb) unawaited(_load());
   }
 
-  Future<String> _getText(String path) async {
-    final r = await http.get(Uri.parse('$_base/api/plugins/hermuse$path'));
-    if (r.statusCode < 200 || r.statusCode >= 300) {
-      return 'HTTP ${r.statusCode}';
-    }
-    final d = jsonDecode(r.body);
-    return (d is Map ? (d['output'] ?? '') : '').toString();
-  }
-
   Future<void> _load() async {
+    setState(() => _loading = true);
     try {
-      final results = await Future.wait([
-        _getText('/tools/connectors'),
-        _getText('/tools/connectors/list'),
-      ]);
+      final r = await http.get(
+        Uri.parse('$_base/api/plugins/hermuse/tools/connectors/catalog'),
+      );
+      final d = jsonDecode(r.body);
+      final raw = d is Map ? (d['apps'] as List? ?? const []) : const <Object?>[];
+      final list = <Map<String, Object?>>[];
+      for (final a in raw) {
+        if (a is Map) list.add(a.map((k, v) => MapEntry('$k', v)));
+      }
       if (!mounted) return;
       setState(() {
-        _accounts = results[0];
-        _catalog = results[1];
+        _apps = list;
+        _loading = false;
       });
     } catch (e) {
-      if (mounted) setState(() => _accounts = 'エラー: $e');
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _msg = 'エラー: $e';
+      });
     }
   }
 
-  Future<void> _post(String path, Map<String, Object?> body) async {
-    final res = await http.post(
-      Uri.parse('$_base/api/plugins/hermuse$path'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(body),
-    );
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw StateError('HTTP ${res.statusCode}: ${res.body}');
-    }
-    final d = jsonDecode(res.body);
-    return;
-  }
-
-  Future<void> _connect() async {
-    if (_busy) return;
+  Future<void> _connect(String slug, String alias) async {
     setState(() {
-      _busy = true;
-      _msg = '接続を開始中…';
+      _busySlug = slug;
+      _msg = '$slug: 接続を開始中…';
     });
     try {
       final res = await http.post(
         Uri.parse('$_base/api/plugins/hermuse/tools/connectors/connect'),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'app': _app.trim(), 'alias': _alias.trim()}),
+        body: jsonEncode({'app': slug, 'alias': alias}),
       );
       final d = res.statusCode >= 200 && res.statusCode < 300
           ? jsonDecode(res.body)
@@ -129,16 +161,83 @@ class _HermuseConnectorsState extends State<HermuseConnectors> {
       final url = d is Map ? d['url'] as String? : null;
       if (url != null && url.isNotEmpty) {
         web.window.open(url, '_blank');
-        setState(() => _msg = '開いたリンクで認証して。完了後に「更新」で確認できる');
+        setState(() => _msg = '$slug: 開いたリンクで認証して。完了後に「更新」で反映');
       } else {
         setState(() =>
-            _msg = '状態: ${d is Map ? d['state'] : res.statusCode} ${d is Map ? d['output'] ?? '' : ''}');
+            _msg = '$slug: ${d is Map ? (d['output'] ?? d['state']) : res.statusCode}');
+        await _load();
       }
     } catch (e) {
       setState(() => _msg = 'エラー: $e');
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busySlug = null);
     }
+  }
+
+  void _tap(Map<String, Object?> app) {
+    final slug = '${app['slug']}';
+    final connected = app['connected'] == true;
+    var alias = '';
+    if (connected) {
+      final v = web.window.prompt('複垢の別名（例: work）', '');
+      if (v == null || v.trim().isEmpty) return;
+      alias = v.trim();
+    }
+    unawaited(_connect(slug, alias));
+  }
+
+  String _accountLabel(Map a) {
+    final label = '${a['label'] ?? ''}'.trim();
+    final alias = '${a['alias'] ?? ''}'.trim();
+    if (alias.isNotEmpty && alias != 'null') return alias;
+    if (label.isNotEmpty) return label;
+    return 'アカウント';
+  }
+
+  Component _appRow(Map<String, Object?> app) {
+    final slug = '${app['slug']}';
+    final name = '${app['name'] ?? slug}';
+    final descJa = '${app['description_ja'] ?? ''}'.trim();
+    final descEn = '${app['description'] ?? ''}'.trim();
+    final desc = descJa.isNotEmpty && descJa != 'null'
+        ? descJa
+        : (descEn == 'null' ? '' : descEn);
+    final catJa = '${app['category_ja'] ?? ''}'.trim();
+    final catEn = '${app['category'] ?? ''}'.trim();
+    final category = catJa.isNotEmpty && catJa != 'null'
+        ? catJa
+        : (catEn == 'null' ? '' : catEn);
+    final connected = app['connected'] == true;
+    final accounts = (app['accounts'] is List) ? app['accounts'] as List : const [];
+    final busy = _busySlug == slug;
+    return div(classes: 'hermuse-app-row', [
+      div(classes: 'hermuse-app-logo', [
+        .text(name.isEmpty ? '?' : name.substring(0, 1).toUpperCase()),
+      ]),
+      div(classes: 'hermuse-app-main', [
+        div(classes: 'hermuse-app-head', [
+          span(classes: 'hermuse-app-name', [.text(name)]),
+          span(classes: 'hermuse-app-slug', [.text(slug)]),
+          if (category.isNotEmpty && category != 'null')
+            span(classes: 'hermuse-app-cat', [.text(category)]),
+          connected
+              ? span(classes: 'hermuse-app-on', [.text('接続済み')])
+              : span(classes: 'hermuse-app-off', [.text('未接続')]),
+        ]),
+        if (desc.isNotEmpty && desc != 'null')
+          p(classes: 'hermuse-app-desc', [.text(desc)]),
+        if (accounts.isNotEmpty)
+          div(classes: 'hermuse-app-accounts', [
+            for (final a in accounts)
+              if (a is Map)
+                span(classes: 'hermuse-app-account', [.text(_accountLabel(a))]),
+          ]),
+      ]),
+      YsButton.primary(
+        label: busy ? '…' : connected ? '複垢を追加' : '接続',
+        onPressed: busy ? null : () => _tap(app),
+      ),
+    ]);
   }
 
   @override
@@ -151,67 +250,48 @@ class _HermuseConnectorsState extends State<HermuseConnectors> {
         ]),
       ]);
     }
+    final q = _q.trim().toLowerCase();
+    final visible = [
+      for (final a in _apps)
+        if (q.isEmpty ||
+            '${a['slug']} ${a['name']} ${a['description_ja']} ${a['description']} ${a['category_ja']} ${a['category']}'
+                .toLowerCase()
+                .contains(q))
+          a,
+    ];
+    final connectedCount = _apps.where((a) => a['connected'] == true).length;
     return div(classes: 'hermuse-route', [
       div(classes: 'hermuse-route-column', [
         h1(classes: 'hermuse-route-title', [.text('コネクター')]),
         p(classes: 'hermuse-route-sub', [
-          .text('エージェントがあなたの代わりに使用できるアプリとアカウント。'),
+          .text(
+            'エージェントがあなたの代わりに使えるアプリ。各アプリの「接続」からログインすると、エージェントがそのアプリを操作できるようになる。同じアプリを複垢で使うときは「複垢を追加」で別名を付ける（例: work）。',
+          ),
         ]),
-
-        div(classes: 'hermuse-conn-card', [
-          h2(classes: 'hermuse-route-section-head', [.text('接続済みアカウント')]),
-          p(classes: 'hermuse-conn-pre', [
-            .text(_accounts.isEmpty ? '読み込み中…' : _accounts),
-          ]),
-          div(classes: 'hermuse-conn-row', [
-            YsButton.neutral(
-              label: '更新',
-              onPressed: () => unawaited(_load()),
+        div(classes: 'hermuse-conn-row', [
+          div(classes: 'hermuse-conn-field', [
+            YsInputBox(
+              value: _q,
+              onChanged: (v) => setState(() => _q = v),
+              placeholder: 'アプリを検索（gmail, notion …）',
+              label: '検索',
+              name: 'conn-q',
             ),
           ]),
-        ]),
-
-        div(classes: 'hermuse-conn-card', [
-          h2(classes: 'hermuse-route-section-head', [.text('アカウントを追加（複垢）')]),
-          p(classes: 'hermuse-route-sub', [
-            .text('アプリ名と別名を入れて「追加」→ OAuth のリンクが開きます。'),
-          ]),
-          div(classes: 'hermuse-conn-row', [
-            div(classes: 'hermuse-conn-field', [
-              YsInputBox(
-                value: _app,
-                onChanged: (v) => setState(() => _app = v),
-                label: 'アプリ',
-                placeholder: 'gmail',
-                name: 'app',
-              ),
-            ]),
-            div(classes: 'hermuse-conn-field', [
-              YsInputBox(
-                value: _alias,
-                onChanged: (v) => setState(() => _alias = v),
-                label: '別名（複垢）',
-                placeholder: 'work',
-                name: 'alias',
-              ),
-            ]),
-            YsButton.primary(
-              label: '追加',
-              onPressed: _busy || _app.trim().isEmpty
-                  ? null
-                  : () => unawaited(_connect()),
-            ),
-          ]),
-          if (_msg.isNotEmpty)
-            p(classes: 'hermuse-conn-msg', [.text(_msg)]),
-        ]),
-
-        div(classes: 'hermuse-conn-card', [
-          h2(classes: 'hermuse-route-section-head', [.text('利用可能なアプリ')]),
-          p(classes: 'hermuse-conn-pre', [
-            .text(_catalog.isEmpty ? '読み込み中…' : _catalog),
+          YsButton.neutral(
+            label: '更新',
+            onPressed: () => unawaited(_load()),
+          ),
+          span(classes: 'hermuse-conn-msg', [
+            .text('接続済み $connectedCount / ${_apps.length}'),
           ]),
         ]),
+        if (_msg.isNotEmpty)
+          p(classes: 'hermuse-conn-msg', [.text(_msg)]),
+        if (_loading)
+          p(classes: 'hermuse-conn-msg', [.text('読み込み中…')]),
+        for (final app in visible)
+          if (app['slug'] != null) _appRow(app),
       ]),
     ]);
   }
