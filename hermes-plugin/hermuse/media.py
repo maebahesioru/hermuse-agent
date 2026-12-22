@@ -53,7 +53,7 @@ VIDEO_ASPECT = "16:9"
 VIDEO_DURATION_S = 4
 VIDEO_RESOLUTION = "720p"
 
-REQUEST_TIMEOUT_S = 180.0  # a generation waits its turn behind others (~15 s each)
+REQUEST_TIMEOUT_S = 900.0  # a generation waits its turn behind others (~15 s each)
 STATUS_TIMEOUT_S = 30.0
 POLL_S = 5.0
 VIDEO_TIMEOUT_S = 600.0
