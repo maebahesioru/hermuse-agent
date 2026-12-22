@@ -1272,3 +1272,39 @@ def tools_network_remove(payload: NetworkAcceptBody):
     data["peers"] = [p for p in data.get("peers", []) if isinstance(p, dict) and p.get("code") != payload.code.upper()]
     _network_save(home, data)
     return {"ok": True, "peers": data["peers"]}
+
+
+class MediaGenBody(BaseModel):
+    prompt: str = Field(min_length=1, max_length=2000)
+
+
+@router.post("/tools/media/image")
+def tools_media_image(payload: MediaGenBody):
+    import base64
+    try:
+        out = media.Client(media.load_config()).generate_images(
+            payload.prompt.strip(), count=1, aspect_ratio="16:9"
+        )
+        _, data, ext = out[0]
+        mime = {"png": "image/png", "webp": "image/webp", "jpg": "image/jpeg",
+                "jpeg": "image/jpeg"}.get(ext.lower(), "image/png")
+        # Trust the bytes' magic over the provider's extension.
+        if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+            mime = "image/webp"
+        elif data[:8] == b"\x89PNG\r\n\x1a\n":
+            mime = "image/png"
+        elif data[:3] == b"\xff\xd8\xff":
+            mime = "image/jpeg"
+        return {"ok": True, "mime": mime, "data": base64.b64encode(data).decode("ascii")}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)[:500]}
+
+
+@router.post("/tools/media/video")
+def tools_media_video(payload: MediaGenBody):
+    import base64
+    try:
+        data = media.Client(media.load_config()).generate_video(payload.prompt.strip(), "")
+        return {"ok": True, "mime": "video/mp4", "data": base64.b64encode(data).decode("ascii")}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": str(exc)[:500]}

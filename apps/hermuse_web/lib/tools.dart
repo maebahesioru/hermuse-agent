@@ -62,6 +62,11 @@ class _HermuseToolsState extends State<HermuseTools> {
   String _inviteLabel = '';
   String _msg = '';
   bool _busy = false;
+  String _mediaPrompt = '';
+  String _mediaMsg = '';
+  String? _mediaImage;
+  String? _mediaVideo;
+  bool _mediaBusy = false;
   String? _inviteCode;
   List<Map<String, Object?>> _peers = const [];
 
@@ -143,6 +148,42 @@ class _HermuseToolsState extends State<HermuseTools> {
     );
   }
 
+  Future<void> _generateMedia(bool video) async {
+    if (_mediaBusy) return;
+    final prompt = _mediaPrompt.trim();
+    if (prompt.isEmpty) return;
+    setState(() {
+      _mediaBusy = true;
+      _mediaMsg = video ? '動画を生成中…（数分かかります）' : '画像を生成中…（数分かかります）';
+    });
+    try {
+      final r = await _post(
+        video ? '/tools/media/video' : '/tools/media/image',
+        {'prompt': prompt},
+      );
+      if (r['ok'] == true) {
+        final mime = r['mime'] as String? ?? 'image/png';
+        final url = 'data:$mime;base64,${r['data']}';
+        setState(() {
+          if (video) {
+            _mediaVideo = url;
+            _mediaImage = null;
+          } else {
+            _mediaImage = url;
+            _mediaVideo = null;
+          }
+          _mediaMsg = '生成しました';
+        });
+      } else {
+        setState(() => _mediaMsg = '失敗: ${r['error'] ?? r}');
+      }
+    } catch (e) {
+      setState(() => _mediaMsg = 'エラー: $e');
+    } finally {
+      if (mounted) setState(() => _mediaBusy = false);
+    }
+  }
+
   @override
   Component build(BuildContext context) {
     if (!kIsWeb) {
@@ -169,6 +210,39 @@ class _HermuseToolsState extends State<HermuseTools> {
           div(classes: 'hermuse-tool-row', [
             YsButton.primary(label: '通話を開く', onPressed: _openVoice),
           ]),
+        ]),
+
+        // --- 画像・動画生成 ---
+        div(classes: 'hermuse-tool-card', [
+          h2(classes: 'hermuse-route-section-head', [.text('画像・動画生成')]),
+          p(classes: 'hermuse-route-sub', [
+            .text('Muse ブリッジ（Hermuse の media provider）で画像・動画を作ります。'),
+          ]),
+          YsTextBox(
+            value: _mediaPrompt,
+            onChanged: (v) => setState(() => _mediaPrompt = v),
+            label: 'プロンプト',
+            minHeight: 80,
+            maxHeight: 200,
+          ),
+          div(classes: 'hermuse-tool-row', [
+            YsButton.primary(
+              label: '画像を生成',
+              onPressed: _mediaBusy || _mediaPrompt.trim().isEmpty
+                  ? null
+                  : () => unawaited(_generateMedia(false)),
+            ),
+            YsButton.neutral(
+              label: '動画を生成',
+              onPressed: _mediaBusy || _mediaPrompt.trim().isEmpty
+                  ? null
+                  : () => unawaited(_generateMedia(true)),
+            ),
+          ]),
+          if (_mediaMsg.isNotEmpty)
+            p(classes: 'hermuse-tool-msg', [.text(_mediaMsg)]),
+          if (_mediaImage != null) img(src: _mediaImage!, alt: '生成した画像'),
+          if (_mediaVideo != null) video([], controls: true, src: _mediaVideo!),
         ]),
 
         // --- 電話 / SMS ---
