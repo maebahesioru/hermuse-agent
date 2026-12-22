@@ -22,7 +22,7 @@ void main() {
   runApp(
     Document(
       title: hermuseDemo ? 'Hermuse Agent — demo' : 'Hermuse',
-      lang: 'en',
+      lang: 'ja',
       meta: {
         'theme-color': '#181819',
         'description': 'Hermuse — your personal agent',
@@ -44,6 +44,8 @@ void main() {
         link(rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml'),
         link(rel: 'icon', href: '/icons/favicon-48.png', type: 'image/png'),
         link(rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png'),
+        // Runtime Japanese UI layer (EN→JA text/attribute replacement).
+        script(src: '/i18n-ja.js', defer: true),
         script(content: _registerServiceWorker),
       ],
       body: const App(),
