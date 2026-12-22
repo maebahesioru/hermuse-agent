@@ -1308,3 +1308,38 @@ def tools_media_video(payload: MediaGenBody):
         return {"ok": True, "mime": "video/mp4", "data": base64.b64encode(data).decode("ascii")}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "error": str(exc)[:500]}
+
+
+@router.get("/tools/connectors")
+def tools_connectors():
+    import shutil
+    import subprocess
+    exe = shutil.which("hermes") or str(Path.home() / ".local" / "bin" / "hermes")
+    try:
+        r = subprocess.run([exe, "connectors", "accounts"], capture_output=True, text=True, timeout=60)
+        return {"ok": r.returncode == 0, "output": ((r.stdout or "") + (r.stderr or ""))[-4000:]}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "output": f"{type(exc).__name__}: {exc}"}
+
+
+@router.post("/tools/ideas/propose")
+def tools_ideas_propose():
+    import shutil
+    import subprocess
+    jobs_path = Path.home() / ".hermes" / "cron" / "jobs.json"
+    try:
+        jobs = json.loads(jobs_path.read_text(encoding="utf-8")).get("jobs", [])
+        job = next((j for j in jobs if "Hermuse ideas" in str(j.get("name", ""))), None)
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "output": f"cannot read jobs.json: {exc}"}
+    if not job:
+        return {"ok": False, "output": "Hermuse ideas job not found"}
+    exe = shutil.which("hermes") or str(Path.home() / ".local" / "bin" / "hermes")
+    try:
+        # `hermes cron run` may take longer than an HTTP request; fire and forget.
+        subprocess.Popen([exe, "cron", "run", str(job.get("id"))],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        return {"ok": True, "job_id": job.get("id"), "output": "triggered"}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "output": f"{type(exc).__name__}: {exc}"}

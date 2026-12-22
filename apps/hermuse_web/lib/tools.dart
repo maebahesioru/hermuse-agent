@@ -67,6 +67,8 @@ class _HermuseToolsState extends State<HermuseTools> {
   String? _mediaImage;
   String? _mediaVideo;
   bool _mediaBusy = false;
+  String _connectorsOut = '';
+  String _ideasMsg = '';
   String? _inviteCode;
   List<Map<String, Object?>> _peers = const [];
 
@@ -181,6 +183,32 @@ class _HermuseToolsState extends State<HermuseTools> {
       setState(() => _mediaMsg = 'エラー: $e');
     } finally {
       if (mounted) setState(() => _mediaBusy = false);
+    }
+  }
+
+  Future<void> _loadConnectors() async {
+    setState(() => _connectorsOut = '読み込み中…');
+    try {
+      final r = await http.get(
+        Uri.parse('$_base/api/plugins/hermuse/tools/connectors'),
+      );
+      final d = jsonDecode(r.body);
+      setState(() => _connectorsOut =
+          (d is Map ? (d['output'] ?? '') : '').toString());
+    } catch (e) {
+      setState(() => _connectorsOut = 'エラー: $e');
+    }
+  }
+
+  Future<void> _proposeIdeas() async {
+    setState(() => _ideasMsg = '提案を依頼中…');
+    try {
+      final r = await _post('/tools/ideas/propose', {});
+      setState(() => _ideasMsg = r['ok'] == true
+          ? '提案ジョブを起動しました（アイデア欄に反映されます）'
+          : '失敗: ${r['output'] ?? r}');
+    } catch (e) {
+      setState(() => _ideasMsg = 'エラー: $e');
     }
   }
 
@@ -410,6 +438,41 @@ class _HermuseToolsState extends State<HermuseTools> {
                   .text('${p['label'] ?? ''} ${p['code'] ?? ''}'.trim()),
                 ]),
             ]),
+        ]),
+
+        // --- コネクター ---
+        div(classes: 'hermuse-tool-card', [
+          h2(classes: 'hermuse-route-section-head', [
+            .text('コネクター（複垢）'),
+          ]),
+          p(classes: 'hermuse-route-sub', [
+            .text(
+              '接続済みアカウントの一覧。複垢は `hermes connectors connect <app> --alias <name>` で追加できます。',
+            ),
+          ]),
+          div(classes: 'hermuse-tool-row', [
+            YsButton.neutral(
+              label: 'アカウントを表示',
+              onPressed: () => unawaited(_loadConnectors()),
+            ),
+          ]),
+          if (_connectorsOut.isNotEmpty) pre([.text(_connectorsOut)]),
+        ]),
+
+        // --- アイデア提案 ---
+        div(classes: 'hermuse-tool-card', [
+          h2(classes: 'hermuse-route-section-head', [.text('アイデア提案')]),
+          p(classes: 'hermuse-route-sub', [
+            .text('Hermuse の「アイデア」を今すぐ提案してもらいます（毎日9:00の自発提案と同じジョブ）。'),
+          ]),
+          div(classes: 'hermuse-tool-row', [
+            YsButton.primary(
+              label: '今すぐ提案してもらう',
+              onPressed: _busy ? null : () => unawaited(_proposeIdeas()),
+            ),
+          ]),
+          if (_ideasMsg.isNotEmpty)
+            p(classes: 'hermuse-tool-msg', [.text(_ideasMsg)]),
         ]),
 
         if (_msg.isNotEmpty)
