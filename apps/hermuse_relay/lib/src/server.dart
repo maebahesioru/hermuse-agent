@@ -266,6 +266,8 @@ Future<Response> _proxyHttp(
     if (name == 'cookie' ||
         name == 'origin' ||
         name == 'referer' ||
+        name == 'forwarded' ||
+        name.startsWith('x-forwarded-') ||
         name == 'host' ||
         name == 'connection' ||
         name == 'keep-alive' ||
@@ -282,6 +284,17 @@ Future<Response> _proxyHttp(
     outHeaders[entry.key] = entry.value;
   }
   outHeaders['host'] = target.authority;
+  // The upstream Hermes dashboard validates cookie writes against its own
+  // origin whenever the browser sends Fetch Metadata (https pages always do).
+  // Present the relay hop as the upstream's own origin instead of stripping
+  // Origin/Referer; X-Forwarded-* are dropped above so the dashboard's
+  // computed origin stays http://<upstream-host>.
+  if (request.headers.containsKey('origin')) {
+    outHeaders['origin'] = target.origin;
+  }
+  if (request.headers.containsKey('referer')) {
+    outHeaders['referer'] = '${target.origin}/';
+  }
   final jarCookie = sessionId == null
       ? null
       : jar.headerFor(sessionId, upstream.id, target, isSecure: isSecureTarget);
