@@ -184,10 +184,13 @@ final class ComputerViewState {
 
 /// REST and stream client of the agent's computer on one instance.
 final class ComputerClient {
-  ComputerClient(this._rest, {this._connect = WebSocket.connect});
+  ComputerClient(this._rest, {WebSocketConnector? connect}) : _connect = connect;
 
   final HermesRestClient _rest;
-  final WebSocketConnector _connect;
+
+  /// Test seam: a fake socket opener. When null, [open] dials the real
+  /// WebSocket with the Hermes 1.0 plugin ticket subprotocols.
+  final WebSocketConnector? _connect;
 
   /// Readiness, control and mode; [ComputerState.missing] without the
   /// plugin.
@@ -234,15 +237,23 @@ final class ComputerClient {
   /// start (the close reason says why): see [ComputerSession.closed].
   Future<ComputerSession> open({int fps = 5}) async {
     final body = await _rest.postJson('$hermuseComputerRoute/ticket', const {});
-    final http = _rest.resolve('$hermuseComputerRoute/ws', {
-      'ticket': body['ticket'] as String,
-      'fps': '$fps',
-    });
+    final ticket = body['ticket'] as String;
+    final http = _rest.resolve('$hermuseComputerRoute/ws', {'fps': '$fps'});
     final WebSocket socket;
     try {
-      socket = await _connect(
-        http.replace(scheme: http.scheme == 'https' ? 'wss' : 'ws'),
-      );
+      final uri = http.replace(scheme: http.scheme == 'https' ? 'wss' : 'ws');
+      // Hermes 1.0 gates plugin WebSockets on a single-use ticket carried in
+      // the `hermes-plugin-ticket.` subprotocol (a `?ticket=` query would be
+      // consumed by Hermes' generic WS gate before this plugin sees it).
+      socket = _connect != null
+          ? await _connect!(uri)
+          : await WebSocket.connect(
+              uri,
+              protocols: [
+                'hermes-plugin-v1',
+                'hermes-plugin-ticket.$ticket',
+              ],
+            );
     } on WebSocketException catch (e) {
       throw HermesUnreachable('${http.origin}: ${e.message}');
     }

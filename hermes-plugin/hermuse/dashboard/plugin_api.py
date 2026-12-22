@@ -804,8 +804,20 @@ def computer_snapshot(tool_call_id: str):
 def computer_ticket():
     from hermes_cli.dashboard_auth.ws_tickets import mint_ticket
 
-    return {"ticket": mint_ticket(user_id=str(get_hermes_home().resolve()),
-                                  provider=_COMPUTER_TICKET_PROVIDER)}
+    identity = {"user_id": str(get_hermes_home().resolve()),
+                "provider": _COMPUTER_TICKET_PROVIDER}
+    # Hermes 1.0 gates plugin WebSockets on a plugin-scoped ticket presented
+    # in the `hermes-plugin-ticket.` subprotocol. Mint one of those when the
+    # running Hermes offers it (the computer client dials with the
+    # subprotocol); older Hermes keeps the plain ?ticket= this plugin checks.
+    try:
+        from hermes_cli.web_routers.webapp import mint_socket_ticket
+        from hermes_cli.web_session_sockets import PLUGIN_SOCKET
+        return {"ticket": mint_socket_ticket(identity, PLUGIN_SOCKET,
+                                             plugin="hermuse")}
+    except Exception:
+        return {"ticket": mint_ticket(user_id=identity["user_id"],
+                                      provider=_COMPUTER_TICKET_PROVIDER)}
 
 
 def _consume_computer_ticket(ticket: str) -> bool:
@@ -833,6 +845,20 @@ def _close_reason(text: str) -> str:
     return text.encode("utf-8")[:120].decode("utf-8", "ignore")  # a close frame holds <= 123 bytes
 
 
+def _computer_ws_admitted(ws) -> bool:
+    """True once Hermes' plugin WebSocket gate redeemed the subprotocol
+    ticket for this socket, or when this plugin's own ?ticket= is valid."""
+    try:
+        from hermes_cli.web_session_sockets import (
+            authenticate_plugin_ws, gate_admitted_plugin_ws)
+        if (authenticate_plugin_ws(ws) is not None
+                or gate_admitted_plugin_ws(ws) is not None):
+            return True
+    except Exception:
+        pass
+    return _consume_computer_ticket(ws.query_params.get("ticket", ""))
+
+
 @router.websocket("/computer/ws")
 async def computer_ws(ws: WebSocket) -> None:
     # Order of Hermes' /api/display/ws: Host/Origin/peer policy before accept;
@@ -841,7 +867,7 @@ async def computer_ws(ws: WebSocket) -> None:
         await ws.close(code=_CLOSE_NOT_ALLOWED)
         return
     await ws.accept()
-    if not _consume_computer_ticket(ws.query_params.get("ticket", "")):
+    if not _computer_ws_admitted(ws):
         await ws.close(code=_CLOSE_BAD_TICKET, reason="ticket missing, expired or used")
         return
     home = get_hermes_home()

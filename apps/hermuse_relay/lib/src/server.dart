@@ -376,8 +376,20 @@ Future<Response> _proxyWs(
   final wsTarget = httpTarget.replace(
     scheme: httpTarget.scheme == 'https' ? 'wss' : 'ws',
   );
+  // The browser may offer several subprotocols (Hermes 1.0 plugin sockets:
+  // `hermes-plugin-v1` plus the single-use `hermes-plugin-ticket.<ticket>`).
+  // shelf_web_socket hands the callback one of them, which is not enough for
+  // Hermes' plugin WebSocket gate — forward the whole list upstream.
+  final offeredProtocols = (request.headers['sec-websocket-protocol'] ?? '')
+      .split(',')
+      .map((value) => value.trim())
+      .where((value) => value.isNotEmpty)
+      .toList(growable: false);
   return webSocketHandler((WebSocketChannel browser, String? protocol) async {
     final headers = <String, dynamic>{};
+    final forwardProtocols = offeredProtocols.isNotEmpty
+        ? offeredProtocols
+        : (protocol == null ? const <String>[] : [protocol]);
     final jarCookie = sessionId == null
         ? null
         : jar.headerFor(
@@ -387,14 +399,13 @@ Future<Response> _proxyWs(
             isSecure: httpTarget.scheme == 'https',
           );
     if (jarCookie != null) headers[HttpHeaders.cookieHeader] = jarCookie;
-    if (protocol != null) headers['Sec-WebSocket-Protocol'] = protocol;
     late final WebSocket upstreamSocket;
     try {
       // No 'Origin' key: dart:io only sends Origin when explicitly provided.
       upstreamSocket = await WebSocket.connect(
         wsTarget.toString(),
         headers: headers.isEmpty ? null : headers,
-        protocols: protocol == null ? null : [protocol],
+        protocols: forwardProtocols.isEmpty ? null : forwardProtocols,
       );
     } on Object {
       await browser.sink.close(1011);
@@ -422,7 +433,7 @@ Future<Response> _proxyWs(
       ),
       cancelOnError: false,
     );
-  }, allowedOrigins: config.origin.isEmpty ? null : [config.origin])(request);
+  }, protocols: offeredProtocols, allowedOrigins: config.origin.isEmpty ? null : [config.origin])(request);
 }
 
 Response _json(int status, Map<String, Object?> body) => Response(
