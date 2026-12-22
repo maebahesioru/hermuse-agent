@@ -453,25 +453,6 @@ class _HermuseSettingsState extends State<HermuseSettings> {
                 .text('Open a chat with an agent to choose its permissions.'),
               ]),
             ]),
-          section(classes: 'hermuse-settings-section', [
-            h2([.text('Connectors')]),
-            p([.text('Apps and accounts your agent can use on your behalf.')]),
-            div(classes: 'hermuse-settings-empty', [
-              YsIconView(YsIcon.link, size: 20),
-              div([
-                p(classes: 'hermuse-settings-empty-title', [
-                  .text('No connectors yet'),
-                ]),
-                p([
-                  .text(
-                    'Connectors will let your agent reach your other '
-                    'accounts, such as mail or calendars. None are '
-                    'available yet.',
-                  ),
-                ]),
-              ]),
-            ]),
-          ]),
           if (component.instanceId case final instanceId?)
             HermuseImageGenerationSection(
               key: ValueKey('media:$instanceId'),

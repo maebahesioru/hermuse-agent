@@ -1403,3 +1403,15 @@ def tools_connectors_job(job_id: str):
         raise HTTPException(status_code=404, detail="unknown connector job")
     return {"ok": True, "job": job_id, "state": job["state"], "url": job["url"],
             "output": "\n".join(job["output"])[-800:]}
+
+
+@router.get("/tools/connectors/list")
+def tools_connectors_list():
+    import shutil
+    import subprocess
+    exe = shutil.which("hermes") or str(Path.home() / ".local" / "bin" / "hermes")
+    try:
+        r = subprocess.run([exe, "connectors", "list"], capture_output=True, text=True, timeout=60)
+        return {"ok": r.returncode == 0, "output": ((r.stdout or "") + (r.stderr or ""))[-4000:]}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "output": f"{type(exc).__name__}: {exc}"}

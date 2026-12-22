@@ -19,6 +19,7 @@ enum HermuseDestination {
   ideas(YsIcon.ideas, 'Ideas'),
   goals(YsIcon.goals, 'Goals'),
   library(YsIcon.library, 'Library'),
+  connectors(YsIcon.link, 'Connectors'),
   tools(YsIcon.puzzle, 'Tools');
 
   const HermuseDestination(this.icon, this.label);

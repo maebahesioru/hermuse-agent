@@ -27,6 +27,7 @@ import 'scope.dart';
 import 'screens.dart';
 import 'sidebar.dart';
 import 'settings.dart';
+import 'connectors_screen.dart';
 import 'tools.dart';
 import 'thread.dart';
 
@@ -639,6 +640,7 @@ class _HermuseChatRootState extends State<HermuseChatRoot>
         instance: instance,
         profile: controller.profile,
       ),
+      HermuseDestination.connectors => HermuseConnectors(instance: instance),
       HermuseDestination.tools => HermuseTools(instance: instance),
     };
 
