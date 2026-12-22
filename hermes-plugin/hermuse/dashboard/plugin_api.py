@@ -1343,3 +1343,63 @@ def tools_ideas_propose():
         return {"ok": True, "job_id": job.get("id"), "output": "triggered"}
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "output": f"{type(exc).__name__}: {exc}"}
+
+
+_CONNECTOR_JOBS: dict[str, dict[str, Any]] = {}
+
+
+class ConnectorConnectBody(BaseModel):
+    app: str = Field(min_length=1, max_length=40)
+    alias: str = Field(default="", max_length=40)
+
+
+@router.post("/tools/connectors/connect")
+def tools_connectors_connect(payload: ConnectorConnectBody):
+    import shutil
+    import subprocess
+    import threading
+    import time
+    import uuid
+    exe = shutil.which("hermes") or str(Path.home() / ".local" / "bin" / "hermes")
+    argv = [exe, "connectors", "connect", payload.app.strip().lower()]
+    alias = payload.alias.strip()
+    if alias:
+        argv += ["--alias", alias]
+    try:
+        proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, bufsize=1, start_new_session=True)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "output": f"{type(exc).__name__}: {exc}"}
+    job: dict[str, Any] = {"id": uuid.uuid4().hex[:8], "state": "starting",
+                           "url": None, "output": []}
+    _CONNECTOR_JOBS[job["id"]] = job
+
+    def _pump() -> None:
+        try:
+            for raw in proc.stdout:  # type: ignore[union-attr]
+                line = str(raw).rstrip("\n")
+                job["output"].append(line)
+                job["output"] = job["output"][-40:]
+                if line.startswith("http") and job["url"] is None:
+                    job["url"] = line.strip()
+                job["state"] = "awaiting" if job["url"] else "starting"
+            proc.wait()
+            job["state"] = "connected" if proc.returncode == 0 else "failed"
+        except Exception as exc:  # noqa: BLE001
+            job["state"] = f"error: {exc}"
+
+    threading.Thread(target=_pump, daemon=True).start()
+    deadline = time.time() + 15
+    while time.time() < deadline and job["url"] is None and job["state"] == "starting":
+        time.sleep(0.2)
+    return {"ok": True, "job": job["id"], "state": job["state"], "url": job["url"],
+            "output": "\n".join(job["output"])[-800:]}
+
+
+@router.get("/tools/connectors/jobs/{job_id}")
+def tools_connectors_job(job_id: str):
+    job = _CONNECTOR_JOBS.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="unknown connector job")
+    return {"ok": True, "job": job_id, "state": job["state"], "url": job["url"],
+            "output": "\n".join(job["output"])[-800:]}

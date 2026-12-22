@@ -69,6 +69,10 @@ class _HermuseToolsState extends State<HermuseTools> {
   bool _mediaBusy = false;
   String _connectorsOut = '';
   String _ideasMsg = '';
+  String _connApp = 'gmail';
+  String _connAlias = '';
+  String _connMsg = '';
+  bool _connBusy = false;
   String? _inviteCode;
   List<Map<String, Object?>> _peers = const [];
 
@@ -209,6 +213,33 @@ class _HermuseToolsState extends State<HermuseTools> {
           : '失敗: ${r['output'] ?? r}');
     } catch (e) {
       setState(() => _ideasMsg = 'エラー: $e');
+    }
+  }
+
+  Future<void> _connectConnector() async {
+    if (_connBusy) return;
+    setState(() {
+      _connBusy = true;
+      _connMsg = '接続を開始中…';
+    });
+    try {
+      final r = await _post('/tools/connectors/connect', {
+        'app': _connApp.trim(),
+        'alias': _connAlias.trim(),
+      });
+      final url = r['url'] as String?;
+      if (url != null && url.isNotEmpty) {
+        web.window.open(url, '_blank');
+        setState(() =>
+            _connMsg = '開いたリンクで認証して。完了後に「アカウントを表示」で確認できる');
+      } else {
+        setState(() =>
+            _connMsg = '状態: ${r['state']} ${r['output'] ?? ''}');
+      }
+    } catch (e) {
+      setState(() => _connMsg = 'エラー: $e');
+    } finally {
+      if (mounted) setState(() => _connBusy = false);
     }
   }
 
@@ -456,6 +487,35 @@ class _HermuseToolsState extends State<HermuseTools> {
               onPressed: () => unawaited(_loadConnectors()),
             ),
           ]),
+          div(classes: 'hermuse-tool-row', [
+            div(classes: 'hermuse-tool-field', [
+              YsInputBox(
+                value: _connApp,
+                onChanged: (v) => setState(() => _connApp = v),
+                label: 'アプリ',
+                placeholder: 'gmail',
+                name: 'app',
+              ),
+            ]),
+            div(classes: 'hermuse-tool-field', [
+              YsInputBox(
+                value: _connAlias,
+                onChanged: (v) => setState(() => _connAlias = v),
+                label: '別名（複垢）',
+                placeholder: 'work',
+                name: 'alias',
+              ),
+            ]),
+            YsButton.primary(
+              label: '複垢を追加',
+              onPressed: _connBusy || _connApp.trim().isEmpty
+                  ? null
+                  : () => unawaited(_connectConnector()),
+            ),
+          ]),
+          if (_connMsg.isNotEmpty)
+            p(classes: 'hermuse-tool-msg', [.text(_connMsg)]),
+
           if (_connectorsOut.isNotEmpty) pre([.text(_connectorsOut)]),
         ]),
 
